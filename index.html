@@ -245,6 +245,7 @@
                     body: JSON.stringify(payload)
                 });
                 showSuccessPopupModal();
+                clearCountedNumbers(); // บันทึกแล้ว ล้างตัวเลขเองทันที พร้อมนับรอบถัดไป
             } catch (e) {
                 showNotification("บันทึกข้อมูลไม่สำเร็จ", true);
             }
@@ -307,7 +308,7 @@
                 html += `
                     <div class="item-row">
                         <h2 class="text-lg font-bold text-[#8e652a] uppercase tracking-wide">Beverage</h2>
-                        <input type="number" data-name="Beverage" pattern="[0-9]*" inputmode="numeric" placeholder="0">
+                        <input type="number" data-name="Beverage" pattern="[0-9]*" inputmode="numeric" enterkeyhint="next" placeholder="0">
                     </div>
                 `;
             } else {
@@ -316,7 +317,7 @@
                     html += `
                         <div class="item-row">
                             <span class="text-slate-700 font-normal">${item}</span>
-                            <input type="number" data-name="${item}" pattern="[0-9]*" inputmode="numeric" placeholder="0">
+                            <input type="number" data-name="${item}" pattern="[0-9]*" inputmode="numeric" enterkeyhint="next" placeholder="0">
                         </div>
                     `;
                 });
@@ -324,6 +325,31 @@
             html += `</div>`;
             container.innerHTML += html;
         }
+
+        const APP_VERSION = '2026-12-09-1';
+
+        // ล้างเฉพาะช่องตัวเลข (สาขาและชื่อผู้นับคงไว้)
+        function clearCountedNumbers() {
+            document.querySelectorAll('.item-row input[type="number"]').forEach(i => { i.value = ''; });
+            if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // กด Enter ในช่องตัวเลข = ไปช่องถัดไป (ช่องสุดท้าย = ปิดแป้นพิมพ์)
+        document.addEventListener('keydown', (e) => {
+            const el = e.target;
+            if (e.key !== 'Enter' || !el || !el.matches || !el.matches('.item-row input[type="number"]')) return;
+            e.preventDefault();
+            const list = [...document.querySelectorAll('.item-row input[type="number"]')].filter(i => i.offsetParent !== null && !i.disabled);
+            const next = list[list.indexOf(el) + 1];
+            if (next) {
+                next.focus();
+                try { next.select(); } catch (err) {}
+                try { next.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (err) {}
+            } else {
+                el.blur();
+            }
+        });
 
         function resetAll() {
             document.querySelectorAll('input[type="number"]').forEach(i => i.value = '');
