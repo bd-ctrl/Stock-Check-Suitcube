@@ -326,30 +326,106 @@
             container.innerHTML += html;
         }
 
-        const APP_VERSION = '2026-12-09-1';
+        const APP_VERSION = '2026-12-09-2';
 
-        // ล้างเฉพาะช่องตัวเลข (สาขาและชื่อผู้นับคงไว้)
+        // หลังบันทึก: ล้างตัวเลขและชื่อผู้นับ (สาขาคงไว้ เพราะเครื่องเดิมใช้สาขาเดิม)
         function clearCountedNumbers() {
             document.querySelectorAll('.item-row input[type="number"]').forEach(i => { i.value = ''; });
+            document.getElementById('counter-name').value = '';
             if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
             window.scrollTo({ top: 0, behavior: 'smooth' });
         }
 
-        // กด Enter ในช่องตัวเลข = ไปช่องถัดไป (ช่องสุดท้าย = ปิดแป้นพิมพ์)
+        // ---- เลื่อนไปช่องตัวเลขถัดไป/ก่อนหน้า ----
+        const NUM_SEL = '.item-row input[type="number"]';
+        function numBoxes() {
+            return [...document.querySelectorAll(NUM_SEL)].filter(i => i.offsetParent !== null && !i.disabled);
+        }
+        function moveNumBox(el, step) {
+            const list = numBoxes();
+            const target = list[list.indexOf(el) + step];
+            if (target) {
+                target.focus();
+                try { target.select(); } catch (err) {}
+                try { target.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (err) {}
+            } else if (step > 0) {
+                el.blur(); // ช่องสุดท้าย: ปิดแป้นพิมพ์
+            }
+        }
+
+        // แป้นที่มีปุ่ม Enter (iPad แป้นเต็ม / คอม): Enter = ไปช่องถัดไป
         document.addEventListener('keydown', (e) => {
             const el = e.target;
-            if (e.key !== 'Enter' || !el || !el.matches || !el.matches('.item-row input[type="number"]')) return;
+            if (e.key !== 'Enter' || !el || !el.matches || !el.matches(NUM_SEL)) return;
             e.preventDefault();
-            const list = [...document.querySelectorAll('.item-row input[type="number"]')].filter(i => i.offsetParent !== null && !i.disabled);
-            const next = list[list.indexOf(el) + 1];
-            if (next) {
-                next.focus();
-                try { next.select(); } catch (err) {}
-                try { next.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (err) {}
-            } else {
-                el.blur();
-            }
+            moveNumBox(el, 1);
         });
+
+        // แป้นตัวเลขของ iPhone/iPad ไม่มีปุ่ม Enter → แถบปุ่มของหน้าเว็บเอง ลอยเหนือแป้นพิมพ์ตอนกรอกตัวเลข
+        (function setupNumNav() {
+            const bar = document.createElement('div');
+            bar.id = 'num-nav';
+            bar.setAttribute('style', [
+                'position:fixed', 'left:0', 'right:0', 'bottom:0', 'z-index:9000', 'display:none',
+                'gap:8px', 'align-items:center', 'padding:8px 12px',
+                'background:rgba(250,248,244,0.96)', 'backdrop-filter:blur(12px)', '-webkit-backdrop-filter:blur(12px)',
+                'border-top:1px solid rgba(142,101,42,0.25)', 'box-shadow:0 -6px 18px rgba(0,0,0,0.08)',
+                "font-family:'Noto Sans Thai',sans-serif"
+            ].join(';'));
+            const btnCss = 'height:46px;border-radius:14px;font-size:16px;font-weight:600;border:1px solid rgba(142,101,42,0.3);background:#fff;color:#8e652a;padding:0 16px;touch-action:manipulation;';
+            bar.innerHTML =
+                '<button type="button" data-act="prev" style="' + btnCss + '">‹ ก่อนหน้า</button>' +
+                '<span id="num-nav-label" style="flex:1;min-width:0;text-align:center;font-size:13px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>' +
+                '<button type="button" data-act="done" style="' + btnCss + '">เสร็จ</button>' +
+                '<button type="button" data-act="next" style="' + btnCss + 'background:#8e652a;color:#fff;border-color:#8e652a;padding:0 22px;">ถัดไป ›</button>';
+            document.body.appendChild(bar);
+
+            let current = null;
+            function act(name) {
+                const el = (document.activeElement && document.activeElement.matches && document.activeElement.matches(NUM_SEL)) ? document.activeElement : current;
+                if (!el) return;
+                if (name === 'next') moveNumBox(el, 1);
+                else if (name === 'prev') moveNumBox(el, -1);
+                else el.blur();
+            }
+            bar.querySelectorAll('button').forEach(btn => {
+                const name = btn.getAttribute('data-act');
+                // กันไม่ให้ช่องตัวเลขเสียโฟกัส (แป้นพิมพ์จะได้ไม่หุบ) แล้วค่อยสั่งย้ายช่อง
+                btn.addEventListener('touchstart', e => { e.preventDefault(); }, { passive: false });
+                btn.addEventListener('touchend', e => { e.preventDefault(); act(name); });
+                btn.addEventListener('mousedown', e => { e.preventDefault(); });
+                btn.addEventListener('click', () => act(name));
+            });
+
+            function place() {
+                const vv = window.visualViewport;
+                const kb = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+                bar.style.bottom = kb + 'px';
+            }
+            function show(el) {
+                current = el;
+                const list = numBoxes();
+                const i = list.indexOf(el);
+                document.getElementById('num-nav-label').textContent = (el.getAttribute('data-name') || '') + '  ' + (i + 1) + '/' + list.length;
+                bar.querySelector('[data-act="prev"]').style.opacity = i > 0 ? '1' : '0.35';
+                bar.querySelector('[data-act="next"]').textContent = i < list.length - 1 ? 'ถัดไป ›' : 'เสร็จสิ้น';
+                bar.style.display = 'flex';
+                place();
+            }
+            function hideSoon() {
+                setTimeout(() => {
+                    const a = document.activeElement;
+                    if (!(a && a.matches && a.matches(NUM_SEL))) { bar.style.display = 'none'; current = null; }
+                }, 120);
+            }
+            document.addEventListener('focusin', e => { if (e.target.matches && e.target.matches(NUM_SEL)) show(e.target); });
+            document.addEventListener('focusout', e => { if (e.target.matches && e.target.matches(NUM_SEL)) hideSoon(); });
+            if (window.visualViewport) {
+                window.visualViewport.addEventListener('resize', place);
+                window.visualViewport.addEventListener('scroll', place);
+            }
+            window.addEventListener('resize', place);
+        })();
 
         function resetAll() {
             document.querySelectorAll('input[type="number"]').forEach(i => i.value = '');
